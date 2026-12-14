@@ -1,4 +1,5 @@
 import { TANK_PACKET_TYPE } from "../../constants";
+// import { logger } from "../../utils/logger";
 import { getItem } from "../item/item-utils";
 import { GameUpdatePacket } from "../packets/game-packet";
 import { Variant } from "../packets/variants";
@@ -92,8 +93,9 @@ export interface ActiveSurgery {
   temp: number;
   fever: number;
   heart: number;
-  /** Operation site cleanliness, 0 = clean, negative = dirty. */
+  /** Operation site cleanliness, 0 = clean, negative = unsanitary. */
   site: number;
+  /** Blood flooding, 0 = absent, positive = more blood. */
   dirt: number;
   bleeding: number;
   incisions: number;
@@ -104,6 +106,8 @@ export interface ActiveSurgery {
   fixed: boolean;
   /** Whether antibiotics were just used this step. */
   antibs: boolean;
+  /** Whether a blood transfusion was just performed this step. */
+  transfused: boolean;
   /** Result of the last skill roll. */
   skillPassed: boolean;
   /** Last tool result line shown in the dialog. */
@@ -123,6 +127,7 @@ export function isSurgeryTarget(blockId: number): boolean {
  */
 export function skillFailChance(skill: number): number {
   return Math.max(5, Math.floor(30 - skill / 4));
+  // return 0;
 }
 
 /**
@@ -206,6 +211,7 @@ export function handleSurgeryWrench(player: Player, world: World, tileX: number,
     shatteredBones: 0,
     fixed: false,
     antibs: false,
+    transfused: false,
     skillPassed: true,
     toolText: "",
     endText: "",
@@ -243,6 +249,7 @@ export function startSurgery(player: Player, world: World): void {
 
   const forced = player.quests.forcedMalady(player.playMods.list().map((entry) => entry.def.id));
   const malady: MaladyCase = (forced >= 0 ? MALADIES[forced] : MALADIES[Math.floor(Math.random() * MALADIES.length)]) ?? MALADIES[0]!;
+  //const malady: MaladyCase = MALADIES[0]!; //29 covid 0 broken arm
 
   s.maladyName = malady.name;
   s.scanText = malady.scantext;
@@ -266,6 +273,7 @@ export function startSurgery(player: Player, world: World): void {
   s.shatteredBones = malady.shattered ?? 0;
   s.fixed = false;
   s.antibs = false;
+  s.transfused = false;
   s.skillPassed = true;
   s.toolText = malady.pretext || "Patient is prepped for surgery.";
 
@@ -286,13 +294,15 @@ export function sendSurgeryDialog(player: Player): void {
 
   const pulse =
     s.pulse >= 4 ? "`2Strong" : s.pulse >= 3 ? "`3Normal" : s.pulse >= 2 ? "`4Weak" : s.pulse === 1 ? "`4Extremely Weak" : "`4Stopped!";
-  const status = s.sleeping ? "`2Asleep" : "`4Awake";
+  const status = s.sleeping ? "`2Unconscious" : "`4Awake"; // todo: add `6Coming to`
   const tempColor = s.temp >= 106 ? "`4" : s.temp >= 102 ? "`e" : "`2";
-  const site = s.site < -10 ? "`4Very dirty" : s.site < 0 ? "`eDirty" : "`2Sanitized";
+  const site = s.site < -10 ? "`4Unsanitary" : s.site < 0 ? "`eNot sanitized" : "`2Sanitized"; // todo: add `2Clean`
   const diagnosed = s.sounded || s.labworked ? `\`2${s.maladyName}\`\`` : "`4Not diagnosed yet";
 
   let lines = "";
-  if (s.dirt > 0) lines += `\nadd_smalltext|\`4The patient is covered in muck (${s.dirt}/10).\`\`|left|`;
+  if (s.dirt > 0) lines += `\nadd_smalltext|\`4DEBUG muck: (${s.dirt}/10).\`\`|left|`; // only for debugging
+  if (s.dirt >= 5) lines += `\nadd_smalltext|\`6It is becoming hard to see your work.\`\`|left|`;
+  if (s.dirt > 9) lines += `\nadd_smalltext|\`4You can't see what you are doing!\`\`|left|`;
   if (s.bleeding > 0) lines += `\nadd_smalltext|\`4Patient is losing blood: ${s.bleeding}\`\`|left|`;
   if (s.brokenBones > 0) lines += `\nadd_smalltext|\`eBroken bones: ${s.brokenBones}\`\`|left|`;
   if (s.shatteredBones > 0) lines += `\nadd_smalltext|\`eShattered bones: ${s.shatteredBones}\`\`|left|`;
@@ -316,7 +326,8 @@ export function sendSurgeryDialog(player: Player): void {
     `add_smalltext|${diagnosed}|left|\n` +
     `add_smalltext|Pulse: ${pulse}\`\`    Status: ${status}\`\`|left|\n` +
     `add_smalltext|Temp: ${tempColor}${s.temp.toFixed(1)}\u00b0F\`\`    Site: ${site}\`\`|left|\n` +
-    `add_smalltext|Incisions: \`w${s.incisions}\`\`/\`w${s.incisionsNeeded}\`\`|left|` +
+    // `add_smalltext|Incisions: \`w${s.incisions}\`\`/\`w${s.incisionsNeeded}\`\`|left|` +
+    `add_smalltext|Incisions: \`w${s.incisions}\`\`|left|` +
     lines +
     `\nadd_spacer|small|\n` +
     (s.toolText ? `add_smalltext|${s.toolText}|left|\n` : "") +
@@ -341,9 +352,16 @@ export function handleSurgeryAction(player: Player, world: World, button: string
   const s = player.surgery;
   if (!s) return;
 
+  // logger.info(`tool used: ${button}`)
   if (button === "tool999" || button === "cancel") {
     s.endText = "You gave up on the patient!";
     finishSurgery(player, world);
+    return;
+  }
+
+  // Clicking an empty tray slot wont do anything
+  if (button === "tool0") {
+    sendSurgeryDialog(player);
     return;
   }
 
@@ -365,6 +383,7 @@ export function handleSurgeryAction(player: Player, world: World, button: string
   const failChance = player.playMods.has("spicey_skills") ? Math.floor(baseFailChance / 2) : baseFailChance;
   s.skillPassed = Math.random() * 100 >= failChance;
   s.antibs = false;
+  s.transfused = false;
 
   const message = s.skillPassed ? applyToolSuccess(player, s, toolId) : applyToolFailure(s, toolId);
 
@@ -425,11 +444,13 @@ function emptySlotReason(player: Player, s: ActiveSurgery, toolId: number): stri
 /** Applies a successful tool use and returns the message for the dialog. */
 function applyToolSuccess(player: Player, s: ActiveSurgery, toolId: number): string {
   switch (toolId) {
-    case 1258:
+    case 1258: // sponge
+      if (s.dirt === 0) return "Everything was already clean, you wasted a sponge!";
       s.dirt = Math.max(0, s.dirt - 3);
       s.site = Math.min(0, s.site + 2);
-      if (s.bleeding > 0) s.bleeding = Math.max(0, s.bleeding - 1);
-      return s.dirt > 0 ? `You mopped up the operating site. (${s.dirt}/10 muck left)` : "You mopped up the operating site.";
+      // if (s.bleeding > 0) s.bleeding = Math.max(0, s.bleeding - 1); dont need this cuz only stitches and clamp can stop bleeding
+      if (s.dirt > 0) return "You mopped up the operating site.";
+      // return s.dirt > 0 ? `You mopped up the operating site. (${s.dirt}/10 muck left)` : "You mopped up the operating site.";
 
     case 1260:
       s.incisions++;
@@ -438,20 +459,26 @@ function applyToolSuccess(player: Player, s: ActiveSurgery, toolId: number): str
       return "This will leave a nasty scar, but you managed to cut the right place.";
 
     case 1270:
+      // prioritize closing incisions over bandaging bleeding, since the latter is more forgiving
       if (s.incisions > 0) {
         s.incisions--;
+        if (s.bleeding > 0) s.bleeding--;
         return "You stitched up an incision.";
       }
+      // if there are no incisions, the stitches can still bandage bleeding
+      if (s.bleeding === 0) return "You can't stitch the patient's mouth shut.";
+      s.bleeding = Math.max(0, s.bleeding - 1);
       return "You bandaged some injuries.";
 
     case 1266:
       s.antibs = true;
-      s.fever = Math.min(s.fever, 0.06);
+      s.fever = Math.min(s.fever, 0.1);
       return "You used antibiotics to reduce the patient's infection.";
 
     case 1264:
+      // todo: add 'Clean' stage
       s.site = 0;
-      s.dirt = Math.max(0, s.dirt - 2);
+      // s.dirt = Math.max(0, s.dirt - 2); // blood flooding should clean with sponges
       return "You disinfected the operation site.";
 
     case FIX_IT_ID:
@@ -498,8 +525,10 @@ function applyToolSuccess(player: Player, s: ActiveSurgery, toolId: number): str
       return "You clamped up some blood vessels.";
 
     case 4310:
+      s.transfused = true;
       s.pulse = Math.min(4, s.pulse + 1);
       s.bleeding = Math.max(0, s.bleeding - 1);
+      // logger.info(`Transfusion: pulse=${s.pulse}, bleeding=${s.bleeding}`);
       return "You transfused several pints of blood into your patient.";
 
     default:
@@ -557,24 +586,47 @@ function applyToolFailure(s: ActiveSurgery, toolId: number): string {
  * the pulse falls until the patient dies.
  */
 function tickVitals(s: ActiveSurgery): void {
-  s.dirt = Math.min(10, s.dirt + s.bleeding + s.incisions);
+  // s.dirt = Math.min(10, s.dirt + s.bleeding + s.incisions); // this causes the site to get dirty too fast, so make it a 20% chance per tick instead
+  if (Math.random() < 0.2) s.dirt = Math.min(10, s.dirt + s.bleeding + s.incisions);
   s.site -= Math.floor(s.dirt / 3);
   s.site = Math.max(-25, s.site);
   if (!s.sleeping && s.incisions > 0) s.bleeding++;
   s.bleeding = Math.min(4, s.bleeding);
 
   if (s.fever < 0) {
-    if (s.fever > -0.06) s.fever = 0;
-    else if (!s.antibs) s.fever = (s.fever - 3) / 2;
+    if (s.fever > -0.06 || s.temp <= 98.6) {
+      // Snap to 0 once cooling rate is tiny or temperature reaches normal (98.6°F)
+      s.fever = 0;
+      // logger.info("Fever cooling rate snapped to 0");
+    } else if (!s.antibs) {
+      // Gradually taper the cooling rate back toward 0 after antibiotics wear off
+      s.fever /= 2;
+      // logger.info("Antibiotics wore off, fever cooling rate tapered to " + s.fever);
+    }
+  } else if (s.antibs) {
+    s.fever -= Math.random() * (3.5 - 1.0) + 1.0;
+    // logger.info("Antibiotics used, fever cooling rate adjusted to " + s.fever);
   } else if ((s.site <= 2 && s.bleeding > 0) || (s.site <= 4 && s.incisions > 0)) {
     s.fever += 0.06;
   }
+
   s.temp = Math.max(98.6, Math.round((s.temp + s.fever) * 100) / 100);
+  // logger.info(`Post tickVitals: temp=${s.temp}, fever=${s.fever}`);
 
   if ((s.sleep > 0 && Math.random() * 100 < 5) || s.heart > 0) s.heart++;
   else s.sleep = Math.max(0, s.sleep - 1);
 
-  s.pulse -= s.bleeding + Math.min(s.incisions, 1);
+  // done: fix this when incisions is made the blood transfusion counter instead of bleeding
+  if (s.transfused) {
+    s.pulse = Math.min(4, s.pulse + 1);
+    // logger.info("Transfusion performed. Pulse increased to " + s.pulse);
+  } else {
+    // todo: pulse drop too fast, maybe make it slower and have a chance to drop 0 to 1 instead of always dropping 1
+    if (Math.random() < 0.10) {
+      s.pulse -= s.bleeding + Math.min(s.incisions, 1);
+    }
+  }
+  
 
   if (s.endText !== "") return;
   if (s.pulse < 1) s.endText = "Your patient bled out!";
