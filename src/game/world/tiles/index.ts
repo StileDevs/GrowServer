@@ -31,11 +31,29 @@ import { FishTankPortTile } from "./fish-tank-port-tile";
 import { TrainingPortTile } from "./training-port-tile";
 import { OvenTile } from "./oven-tile";
 import { ChemicalCombinerTile } from "./chemical-combiner-tile";
+import { AchievementBlockTile } from "./achievement-block-tile";
+import { MailboxTile } from "./mailbox-tile";
+import { BulletinTile } from "./bulletin-tile";
+import { MannequinTile } from "./mannequin-tile";
+import { CameraTile } from "./camera-tile";
+import { DonationBoxTile } from "./donation-box-tile";
+import { DisplayShelfTile } from "./display-shelf-tile";
+import { MysteryDoorTile } from "./mystery-door-tile";
+import { PasswordDoorTile } from "./password-door-tile";
+import { StorageBlockTile } from "./storage-block-tile";
+import { ChestTile, TreasureTile } from "./storage-tile";
+import { SpotlightTile } from "./spotlight-tile";
+import { SolarCollectorTile } from "./solar-collector-tile";
+import { SteamOrganTile } from "./steam-organ-tile";
+import { SteamEngineTile } from "./steam-engine-tile";
+import { CompactorTile } from "./compactor-tile";
+import { TombRobberTile } from "./tomb-robber-tile";
 import { DefaultExtraTile, getDefaultExtra, UNSUPPORTED_EXTRA_TYPES } from "./default-extra-tile";
 import { ITEM_ID } from "../constants";
 // dialog modules register their dialog returns on import
 import "./lock-dialogs";
 import "./vending-dialog";
+import "../adventure-docs";
 
 type TileClass = new (world: World, data: TileData) => Tile;
 
@@ -70,6 +88,22 @@ export const TileMap: Partial<Record<number, TileClass>> = {
   [ActionTypes.OVEN]: OvenTile,
   [ActionTypes.LAB]: ChemicalCombinerTile,
   [ActionTypes.ITEM_SUCKER]: MagplantTile,
+  [ActionTypes.ACHIEVEMENT]: AchievementBlockTile,
+  [ActionTypes.MAILBOX]: MailboxTile,
+  [ActionTypes.BULLETIN]: BulletinTile,
+  [ActionTypes.MANNEQUIN]: MannequinTile,
+  [ActionTypes.SECURITY_CAMERA]: CameraTile,
+  [ActionTypes.DONATION_BOX]: DonationBoxTile,
+  [ActionTypes.DISPLAY_SHELF]: DisplayShelfTile,
+  [ActionTypes.STORAGE]: StorageBlockTile,
+  [ActionTypes.CHEST]: ChestTile,
+  [ActionTypes.TREASURE]: TreasureTile,
+  [ActionTypes.SPOTLIGHT]: SpotlightTile,
+  [ActionTypes.SOLAR]: SolarCollectorTile,
+  [ActionTypes.STEAM_ORGAN]: SteamOrganTile,
+  [ActionTypes.STEAM_ENGINE]: SteamEngineTile,
+  [ActionTypes.COMPACTOR]: CompactorTile,
+  [ActionTypes.TOMB_ROBBER]: TombRobberTile,
 };
 
 /** Tile behaviour for single items whose action type is shared with plain blocks. */
@@ -98,6 +132,19 @@ export const TileMapByItem: Partial<Record<number, TileClass>> = {
   [ITEM_ID.UNSTABLE_TESSERACT]: MagplantTile,
   4654: GeigerChargerTile,
   [3448]: LobsterTrapTile,
+  [762]: PasswordDoorTile,
+  [4718]: MysteryDoorTile,
+  [3794]: DisplayShelfTile,
+  [10190]: DisplayShelfTile,
+  [10552]: DisplayShelfTile,
+  [14962]: DisplayShelfTile,
+  [4516]: StorageBlockTile,
+  [6286]: StorageBlockTile,
+  [6288]: StorageBlockTile,
+  [6290]: StorageBlockTile,
+  [10584]: StorageBlockTile,
+  [ITEM_ID.CLOTHING_COMPACTOR]: CompactorTile,
+  [ITEM_ID.TOMB_ROBBER]: TombRobberTile,
 };
 
 /**
@@ -105,10 +152,7 @@ export const TileMapByItem: Partial<Record<number, TileClass>> = {
  * Placing them is refused so the world never contains a tile the server
  * cannot serialize (a missing payload crashes the client on world load).
  */
-export const PENDING_EXTRA_TYPES: ReadonlySet<number> = new Set([
-  ActionTypes.CHEST,
-  ActionTypes.TREASURE,
-]);
+export const PENDING_EXTRA_TYPES: ReadonlySet<number> = new Set([]);
 
 /**
  * Whether an item may be placed with the current tile handlers.

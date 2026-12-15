@@ -632,6 +632,7 @@ function reelIn(player: Player, world: World): void {
 
   player.sendTextBubble(`\`wYou caught a \`2${catchText}\`w!\`\``, true);
   world.playPositioned("audio/getpoint.wav", player.netID);
+  void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "fish"));
 
   for (const other of world.players) {
     other.variants.sendOnConsoleMessage(`\`$${player.formattedName} \`ocaught \`$${catchText} \`oand got \`$${gems} \`ogems`);

@@ -19,8 +19,19 @@ import { QuestController } from "../quests/quest-state";
 import type { FishingSession } from "../fishing/fishing-manager";
 import type { GeigerSession } from "../geiger/geiger-manager";
 import type { ActiveSurgery } from "../surgery/surgery-manager";
+import {
+  AchievementRegistry,
+  ArtifactRegistry,
+  FactionRegistry,
+  FriendRegistry,
+  IgnoreRegistry,
+  NotebookRegistry,
+  PetsRegistry,
+  SilkwormRegistry,
+} from "./registries";
 
 export * from "./inventory";
+export * from "./registries";
 
 /** Delay between an inventory change and the database write that persists it. */
 const INVENTORY_SAVE_DEBOUNCE_MS = 1500;
@@ -119,6 +130,28 @@ export class Player {
   public surgery: ActiveSurgery | null = null;
   /** World `/home` warps to, null when the player has not set one. */
   public homeWorld: string | null = null;
+  /** Persisted social settings bitmask (inverted hide/disable flags). */
+  public settingsFlags = 0;
+  /** ISO timestamp until which the player is muted, null when not muted. */
+  public mutedUntil: string | null = null;
+  /** ISO timestamp until which the player is banned, null when not banned. */
+  public bannedUntil: string | null = null;
+  /** Private moderator note shown in the punish dialog. */
+  public moderationNote: string | null = null;
+  /** Selected profile title, persisted in the database. */
+  public title: string | null = null;
+  /** Unlocked Growmoji keys, persisted as JSON. */
+  public growmojis: string[] = [];
+
+  /** Lazily loaded per-player registries for Phase 3 systems. */
+  public friends: FriendRegistry = new FriendRegistry(() => this.playerId);
+  public ignores: IgnoreRegistry = new IgnoreRegistry(() => this.playerId);
+  public achievements: AchievementRegistry = new AchievementRegistry(() => this.playerId);
+  public notebook: NotebookRegistry = new NotebookRegistry(() => this.playerId);
+  public pets: PetsRegistry = new PetsRegistry(() => this.playerId);
+  public silkworm: SilkwormRegistry = new SilkwormRegistry(() => this.playerId);
+  public artifact: ArtifactRegistry = new ArtifactRegistry(() => this.playerId);
+  public faction: FactionRegistry = new FactionRegistry(() => this.playerId);
 
   public state: PlayerState = {
     x: 0,
@@ -202,6 +235,18 @@ export class Player {
     this.playMods.load(record.play_mods);
     this.quests.load(record.quest_data);
     this.homeWorld = record.home_world ?? null;
+    this.settingsFlags = record.settings_flags ?? 0;
+    this.mutedUntil = record.muted_until ?? null;
+    this.bannedUntil = record.banned_until ?? null;
+    this.moderationNote = record.moderation_note ?? null;
+    this.title = record.title ?? null;
+    try {
+      const parsed = record.growmojis ? JSON.parse(record.growmojis) : [];
+      this.growmojis = Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+    } catch {
+      this.growmojis = [];
+    }
+    this.state.isMuted = (record.role_id ?? PLAYER_ROLE.BASIC) >= PLAYER_ROLE.MODERATOR ? false : this.isMutedNow();
 
     if (!this.inventory.load(record.inventory)) {
       this.inventory.addItem(ITEM_ID.FIST, 1);
@@ -219,6 +264,28 @@ export class Player {
   /** Seconds spent online, including the current session. */
   public get playtime(): number {
     return this.savedPlaytime + Math.floor((Date.now() - this.sessionStartedAt) / 1000);
+  }
+
+  /** Whether the persisted mute expiry is still in the future. */
+  public isMutedNow(): boolean {
+    return this.mutedUntil !== null && new Date(this.mutedUntil).getTime() > Date.now();
+  }
+
+  /** Whether the persisted ban expiry is still in the future. */
+  public isBannedNow(): boolean {
+    return this.bannedUntil !== null && new Date(this.bannedUntil).getTime() > Date.now();
+  }
+
+  /**
+   * Refreshes the in-memory mute flag from the persisted expiry. Called on
+   * login and before chat so an expired mute does not linger.
+   */
+  public refreshModerationState(): void {
+    if (this.isModerator) {
+      this.state.isMuted = false;
+      return;
+    }
+    this.state.isMuted = this.isMutedNow();
   }
 
   /** Days since the account was created. */
@@ -418,6 +485,9 @@ export class Player {
         playtime: this.savedPlaytime,
         play_mods: this.playMods.serialize(),
         quest_data: this.quests.serialize(),
+        settings_flags: this.settingsFlags,
+        title: this.title,
+        growmojis: JSON.stringify(this.growmojis),
       });
     } catch (err) {
       logger.error({ err, playerId: this.playerId }, "failed to save player");
@@ -549,6 +619,23 @@ export class Player {
 
     PlayerDB.updateById(this.playerId, { home_world: worldName }).catch((err) =>
       logger.error({ err, playerId: this.playerId }, "failed to save the player home world"),
+    );
+  }
+
+  /** Reads one bit of the persisted social settings mask. */
+  public getSettingsBit(bit: number): boolean {
+    return (this.settingsFlags & bit) !== 0;
+  }
+
+  /** Writes one bit of the persisted social settings mask. */
+  public setSettingsBit(bit: number, value: boolean): void {
+    const next = (value ? this.settingsFlags | bit : this.settingsFlags & ~bit) >>> 0;
+    if (next === this.settingsFlags) return;
+    this.settingsFlags = next;
+    if (!this.recordLoaded || this.playerId <= 0) return;
+
+    PlayerDB.updateById(this.playerId, { settings_flags: this.settingsFlags }).catch((err) =>
+      logger.error({ err, playerId: this.playerId }, "failed to save player settings"),
     );
   }
 

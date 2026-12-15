@@ -674,6 +674,7 @@ export function finishOvenCooking(player: Player, world: World, block: TileData)
   const xp = bestQuality >= 95 ? 200 : 100;
   player.addXp(xp);
   addRoleXp(player, "cook", bestQuality >= 95 ? 20 : 10);
+  void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "cook"));
 
   // Gemonade food buff: +300 bonus gems for completing a cooking recipe
   if (player.playMods.has("gemonade")) {

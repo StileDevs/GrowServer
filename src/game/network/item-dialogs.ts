@@ -39,17 +39,42 @@ registerDialog("drop_end", (player, action) => {
   const world = player.world;
   if (!world) return;
 
-  const extra = Math.random() * 6;
-  const x = player.state.x + (player.state.rotatedLeft ? -25 : 25) + extra;
-  const y = player.state.y + extra - Math.floor(Math.random() * 4 - 3);
+  // official GameClient::OnDropItem: the drop lands in front of the avatar,
+  // 0.75 tiles (±24 px) away from its center, with a small random offset
+  const centerX = player.state.x + 10;
+  const centerY = player.state.y + 16;
+  let x = centerX + (player.state.rotatedLeft ? -24 : 24) + world.giveOrTake(0, 4);
+  let y = centerY + world.giveOrTake(0, 8);
 
   const targetTileX = Math.floor(x / 32);
   const targetTileY = Math.floor(y / 32);
 
   if (world.isSolid(targetTileX, targetTileY)) {
     player.sendInventory();
-    return player.sendTextBubble("You can't drop that here, face a different direction!");
+    player.sendTextBubble("You can't drop that here, face somewhere with open space.");
+    player.sendPlayPositioned("audio/cant_place_tile.wav");
+    return;
   }
+
+  if (world.countDropsInTile(targetTileX, targetTileY) > 19) {
+    player.sendInventory();
+    player.sendTextBubble("You can't drop that here, find an emptier spot!");
+    player.sendPlayPositioned("audio/cant_place_tile.wav");
+    return;
+  }
+
+  if (world.getTileAt(targetTileX, targetTileY)?.fg === 6) {
+    player.sendInventory();
+    player.sendTextBubble("You can't drop items on the white door.");
+    player.sendPlayPositioned("audio/cant_place_tile.wav");
+    return;
+  }
+
+  // keep the dropped object inside the target tile (official clamp)
+  const tileLeft = targetTileX * 32;
+  const tileTop = targetTileY * 32;
+  x = Math.min(Math.max(x, tileLeft + 2), tileLeft + 29);
+  y = Math.min(Math.max(y, tileTop + 2), tileTop + 29);
 
   player.removeItemInven(itemId, count);
   world.drop(player, x, y, itemId, count, { noSimilar: isFish });

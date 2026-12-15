@@ -4,6 +4,7 @@ import { GameServer } from "./game-server";
 import { Player } from "../player";
 import { Collection } from "../../utils/collection";
 import { logger } from "../../utils/logger";
+import { socialManager } from "../social/social-manager";
 
 export type LoadBalanceStrategy = "least_connections" | "round_robin" | "random";
 
@@ -117,6 +118,7 @@ export class ServerManager extends EventEmitter {
   /** Unregister a disconnected player from the central players collection */
   public unregisterPlayer(player: Player): void {
     this.players.delete(player.id);
+    socialManager.onDisconnect(player);
     logger.info({ id: player.id, serverLabel: player.serverLabel, totalPlayers: this.players.size }, "player unregistered from server manager");
   }
 

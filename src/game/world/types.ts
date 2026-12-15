@@ -21,6 +21,8 @@ export interface TileData {
   door?: Door;
   sign?: Sign;
   heartMonitor?: HeartMonitor;
+  /** Etched achievement shown on an Achievement Block (`0x7f` = none). */
+  achievementBlock?: { achievementId: number };
   /** Accumulated punch damage; 1 equals one fist hit. */
   damage?: number;
   /** Timestamp (ms) after which `damage` resets to 0. */
@@ -68,6 +70,52 @@ export interface TileData {
   };
   /** Active cooking oven state. */
   oven?: OvenData;
+  /** Mailbox letters (persisted). */
+  mailbox?: { letters: MailboxLetter[] };
+  /** Bulletin board entries and moderation options. */
+  bulletin?: { entries: BulletinEntry[]; nextId: number };
+  /** Mannequin label and 9 clothing item ids. */
+  mannequin?: { label: string; clothes: number[] };
+  /** Security camera log and flag bits. */
+  camera?: { flags: number; logs: CameraLogEntry[]; nextLogId?: number };
+  /** Donation box contents and cooldown. */
+  donationBox?: { gifts: DonationGift[]; minRarity?: number; warmupAt?: number; lastDonorId?: number; lastDonatedAt?: number };
+  /** Display shelf: 4 display slots (item ids). */
+  displayShelf?: { slots: number[] };
+  /** Storage block contents. */
+  storageBlock?: { items: TileItemStack[] };
+  /** Spotlight lit player (netID in `ownerId`, persistent id in `ownerPlayerId`). */
+  spotlight?: { ownerId?: number; ownerPlayerId?: number };
+  /** Tomb robber configuration. */
+  tombRobber?: TombRobberData;
+  /** Solar collector settings and charge. */
+  solar?: { flags: number; charge: number; lastChargeAt: number };
+  /** Steam organ instrument and note selection. */
+  steamOrgan?: { instrument: number; note: number };
+  /** Steam engine remaining charge timer. */
+  steamEngine?: { charge: number; lastChargeAt: number };
+  /** DNA extractor/processor state. */
+  dna?: { extractorItem?: number; samples?: number[]; result?: number; progress?: number };
+  /** Fish wall mount state. */
+  fishMount?: { name?: string; fishId?: number; weight?: number };
+  /** Painting easel state. */
+  artCanvas?: { itemId?: number; label?: string };
+  /** Prize ladder ladder progress. */
+  prizeLadder?: { level?: number; tokens?: number; prize?: number };
+  /** Present goblin state. */
+  presentGoblin?: { done?: boolean; startedAt?: number };
+  /** Ticket booth credit. */
+  ticketBooth?: { credit?: number };
+  /** Super music sheet. */
+  superMusic?: { text?: string; volume?: number };
+  /** Generic counter for tile interactions (food grinder uses, etc.). */
+  counter?: number;
+}
+
+export interface TombRobberData {
+  name?: string;
+  items?: string;
+  flags?: number;
 }
 
 export interface OvenIngredient {
@@ -204,6 +252,46 @@ export interface Door {
   /** `WORLDNAME:ID`, `:ID` or empty. */
   destination?: string;
   id?: string;
+  /** Passworded door secret (stored on the tile). */
+  password?: string;
+  /** Random/mystery door destination pool (`WORLDNAME:ID` or `WORLDNAME`). */
+  doors?: string[];
+  /** Gateway public flag is stored in TileFlags.PUBLIC. */
+}
+
+export interface MailboxLetter {
+  senderId: number;
+  senderName: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface BulletinEntry {
+  id: number;
+  authorId: number;
+  authorName: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface CameraLogEntry {
+  id?: number;
+  authorId?: number;
+  authorName?: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface TileItemStack {
+  itemId: number;
+  count: number;
+}
+
+export interface DonationGift extends TileItemStack {
+  text: string;
+  senderId: number;
+  senderName: string;
+  createdAt: number;
 }
 
 export interface Sign {

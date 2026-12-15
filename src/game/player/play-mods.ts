@@ -72,7 +72,13 @@ for (const def of [
     addMessage: "You can jump in mid-air!  It's like flying, but less.",
     removeMessage: "Gravity - it's the law.",
     charState: CHARACTER_STATE.DOUBLE_JUMP,
-    items: [156, 350, 362, 678, 736, 1166, 3112, 1206, 1460, 1550, 1574, 1672, 1674, 1738, 1784, 1824, 1934, 1936, 1938, 2254, 2256, 2258, 2260, 2262, 2264, 6162, 4184, 3104, 3114, 3120, 3134, 3144, 3576, 3604, 3762, 3514, 4820, 4412, 4428, 4440, 4442, 4534],
+    items: [
+      156, 350, 362, 678, 736, 818, 820, 1166, 1206, 1460, 1550, 1574, 1672, 1674, 1738, 1784, 1824, 1934, 1936, 1938, 1958, 1970, 2158, 2160, 2162, 2164, 2166, 2168,
+      2254, 2256, 2258, 2260, 2262, 2264, 2390, 2392, 2438, 2538, 2642, 2722, 2778, 3104, 3112, 3114, 3120, 3134, 3144, 3308, 3442, 3512, 3858, 4184, 4412, 4414, 4534,
+      4628, 4970, 4972, 4986,
+      // legacy items kept for existing worlds
+      6162, 3576, 3604, 3762, 3514, 4820, 4428, 4440, 4442,
+    ],
   }),
   mod({ id: "the_one_ring", name: "The One Ring", displayItem: 1904, addMessage: "No one will take your precious!", removeMessage: "I guess someone took your precious.", charState: CHARACTER_STATE.IS_INVISIBLE, items: [1904] }),
   mod({ id: "legendary", name: "Legendary!", displayItem: 1782, addMessage: "You should be very very nice to your pet.", removeMessage: "You feel lonely.", punchPower: 300, punchDamage: 4, punchType: 21, items: [1782] }),
@@ -83,13 +89,19 @@ for (const def of [
   mod({ id: "focused_eyes", name: "Focused Eyes", displayItem: 1204, addMessage: "Give people the evil eye.", removeMessage: "Your vision is normal.", punchType: 10, items: [1204] }),
   mod({ id: "putt_putt_putt", name: "Putt Putt Putt", displayItem: 898, addMessage: "Tractors are not speedy.", removeMessage: "You can walk faster than that thing!", speed: -100, items: [898, 1830, 1966] }),
   mod({ id: "hunting_ghosts", name: "Hunting Ghosts", displayItem: 3716, addMessage: "You fire Neutron Beams (requires Neutron Pack to work).", removeMessage: "You're afraid of a ghost.", punchType: 69, punchRange: 2, items: [3716] }),
-  mod({ id: "geiger_counter", name: "Geiger Counter", displayItem: 2204, addMessage: "You are detecting radiation...", removeMessage: "Geiger Counter removed.", items: [2204] }),
-  mod({ id: "slasher", name: "Slasher", displayItem: 3466, addMessage: "You can slash with your blade!", removeMessage: "You put your blade away.", punchType: 29, items: [3466, 4506] }),
+  mod({ id: "geiger_counter", name: "Geiger Counting", displayItem: 2204, addMessage: "You are detecting radiation...", removeMessage: "Geiger Counter removed.", items: [2204] }),
+  mod({ id: "slasher", name: "Slasher", displayItem: 2636, addMessage: "You slice and dice!", removeMessage: "Back to punching.", punchType: 29, items: [2636, 2908, 3070, 3108, 3160, 3162, 3466] }),
+  mod({ id: "knife_crazy", name: "Knife Crazy", displayItem: 4506, addMessage: "Time to toss some blades.", removeMessage: "The world is now a safer place.", punchType: 60, items: [4506] }),
+  mod({ id: "dig_dug", name: "Dig, Dug.", displayItem: 2952, addMessage: "Dirt, beware!", removeMessage: "Dirt, beware!", punchType: 29, items: [2952] }),
+  mod({ id: "poseidons_power", name: "Poseidon's Power", displayItem: 2802, addMessage: "You have a mythical trident!", removeMessage: "You have a mythical trident!", punchType: 49, items: [2802] }),
+  mod({ id: "pumpkin_smashing", name: "Pumpkin Smashing", displayItem: 4464, addMessage: "You shoot bullets instead of punching!", removeMessage: "You are disarmed.", punchType: 73, items: [4464] }),
 
   // --- world-driven ------------------------------------------------------------
   // granted while a Xenonite Crystal is placed in the world; its masks, not the
   // mod itself, carry the force/block state (see applyXenonite)
   mod({ id: "xenonite", name: "Xenonite", displayItem: 2072, addMessage: "", removeMessage: "" }),
+  // granted while a Spotlight shines on the player; carries the shiny char state
+  mod({ id: "spotlight", name: "Spotlight", displayItem: 2646, addMessage: "", removeMessage: "", charState: CHARACTER_STATE.IS_SHINING }),
 
   // --- timed (consumables) -------------------------------------------------
   mod({ id: "feelin_blue", name: "Feelin' Blue", displayItem: 196, addMessage: "A `!blueberry`` slides down your throat!", removeMessage: "The effects of the `!blueberry`` have worn off.", skinColor: [0, 0, 255, 255], duration: 3600, sound: "audio/spray.wav" }),

@@ -326,6 +326,14 @@ export class VariantHandler {
     this.send(data);
   }
 
+  /** Shows a slide-in notification with an icon, message and sound. */
+  public sendOnAddNotification(icon: string, message: string, sound: string): void {
+    const variant = this.createVariantNoNetID("OnAddNotification", icon, message, sound, 0, 0);
+    const data = variant.parse();
+
+    this.send(data);
+  }
+
   /**
    * Spawns an object inside the world.
    * @param options Spawn options or player data.
@@ -359,6 +367,16 @@ export class VariantHandler {
     const data = variant.parse();
 
     this.send(data);
+  }
+
+  /** Opens or refreshes a store page. */
+  public sendOnStoreRequest(contents: string): void {
+    this.send(Variant.from("OnStoreRequest", contents).parse());
+  }
+
+  /** Reports the outcome of a store purchase inside the store dialog. */
+  public sendOnStorePurchaseResult(message: string): void {
+    this.send(Variant.from("OnStorePurchaseResult", message).parse());
   }
 
   /**
@@ -538,6 +556,51 @@ export class VariantHandler {
 
   public sendOnRemove(netID: number, playerId: number): void {
     this.send(Variant.from("OnRemove", `netID|${netID}`, `pId|${playerId}`).parse());
+  }
+
+  /**
+   * Opens the local trade window for a partner. The client answers with
+   * `trade_started|netid|<partnerNetID>`, which starts the actual session.
+   */
+  public sendOnStartTrade(partnerName: string, partnerNetID: number): void {
+    this.send(Variant.from("OnStartTrade", partnerName, int32(partnerNetID)).parse());
+  }
+
+  /**
+   * Refreshes one side of the trade window. The official server sends every
+   * side's status to both clients; the client tells the columns apart by netID.
+   * @param netID The avatar net ID of the player that owns this side.
+   * @param slotsText Body produced by `formatTradeSlots` in `game/trade`.
+   */
+  public sendOnTradeStatus(netID: number, ownerName: string, slotsText: string): void {
+    this.send(Variant.from("OnTradeStatus", int32(netID), "", `\`o${ownerName}'s offer.\`\``, slotsText).parse());
+  }
+
+  /** Closes the trade window on the receiving client. */
+  public sendOnForceTradeEnd(): void {
+    this.send(Variant.from("OnForceTradeEnd").parse());
+  }
+
+  /** Tells the client its friend list changed and should be re-rendered. */
+  public sendOnUpdateFriends(): void {
+    this.send(Variant.from("OnUpdateFriends").parse());
+  }
+
+  /**
+   * Delivers a private message (or a friendcast) to the receiving client.
+   * @param worldID The sender's current world, or 0 when unknown.
+   * @param summary Optional friendcast result line shown to the sender.
+   */
+  public sendOnFriendMsg(senderName: string, message: string, senderUserID: number, worldID = 0, summary = ""): void {
+    this.send(Variant.from("OnFriendMsg", senderName, message, int32(senderUserID), int32(worldID), summary).parse());
+  }
+
+  /**
+   * Delivers a private message to the receiving client.
+   * @param worldID The sender's current world, or 0 when unknown.
+   */
+  public sendOnMsg(senderName: string, message: string, senderUserID: number, worldID = 0): void {
+    this.send(Variant.from("OnMsg", senderName, message, int32(senderUserID), int32(worldID)).parse());
   }
 
   public sendOnSetCurrentWeather(weatherId: number): void {

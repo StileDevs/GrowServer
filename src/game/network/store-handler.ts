@@ -90,7 +90,7 @@ function storePage(player: Player, tab: StoreTab, selection = ""): string {
 /** Opens the in-game store on the home tab. */
 export function openStore(player: Player): void {
   player.variants.sendVariant(Variant.from("OnSetVouchers", 0));
-  player.variants.sendVariant(Variant.from("OnStoreRequest", storePage(player, StoreTab.HOME)));
+  player.variants.sendOnStoreRequest(storePage(player, StoreTab.HOME));
 }
 
 /**
@@ -99,7 +99,7 @@ export function openStore(player: Player): void {
 export function handleStoreBuy(player: Player, name: string, selection = ""): void {
   const tab = STORE_TAB_BUTTONS.get(name);
   if (tab !== undefined) {
-    player.variants.sendVariant(Variant.from("OnStoreRequest", storePage(player, tab, selection)));
+    player.variants.sendOnStoreRequest(storePage(player, tab, selection));
     return;
   }
 
@@ -143,15 +143,15 @@ function purchase(player: Player, product: StoreProduct): void {
 
   if (balance < cost) {
     const short = cost - balance;
-    player.variants.sendVariant(
-      Variant.from("OnStorePurchaseResult", withTokens ? `You can't afford \`0${product.name}\`\`!  You're \`$${short}\`\` \`2Growtokens\`\` short.` : `You can't afford \`0${product.name}\`\`!  You're \`$${short}\`\` Gems short.`),
+    player.variants.sendOnStorePurchaseResult(
+      withTokens ? `You can't afford \`0${product.name}\`\`!  You're \`$${short}\`\` \`2Growtokens\`\` short.` : `You can't afford \`0${product.name}\`\`!  You're \`$${short}\`\` Gems short.`,
     );
     return;
   }
 
   const granted = rollProductItems(product);
   if (granted.length === 0 && product.button !== "upgrade_backpack") {
-    player.variants.sendVariant(Variant.from("OnStorePurchaseResult", "`4That item isn't available on this server yet.``"));
+    player.variants.sendOnStorePurchaseResult("`4That item isn't available on this server yet.``");
     return;
   }
 
@@ -165,14 +165,14 @@ function purchase(player: Player, product: StoreProduct): void {
     } else {
       const maxStack = getItem(entry.id)?.maxAmount || 200;
       if (current + entry.amount > maxStack) {
-        player.variants.sendVariant(Variant.from("OnStorePurchaseResult", "`4You don't have room in your backpack for that!``"));
+        player.variants.sendOnStorePurchaseResult("`4You don't have room in your backpack for that!``");
         return;
       }
     }
   }
   const freeSlots = player.inventory.max - player.inventory.items.size;
   if (newSlotsNeeded > freeSlots) {
-    player.variants.sendVariant(Variant.from("OnStorePurchaseResult", "`4You don't have enough free spaces in your backpack for all items in this pack!``"));
+    player.variants.sendOnStorePurchaseResult("`4You don't have enough free spaces in your backpack for all items in this pack!``");
     return;
   }
 
@@ -197,12 +197,12 @@ function purchase(player: Player, product: StoreProduct): void {
   // the backpack upgrade price and the Growtoken balance are part of the
   // page, so redraw the tab before the result pops up over it
   if (product.button === "upgrade_backpack" || withTokens) {
-    player.variants.sendVariant(Variant.from("OnStoreRequest", storePage(player, product.tab)));
+    player.variants.sendOnStoreRequest(storePage(player, product.tab));
   }
 
   const left = withTokens ? player.inventory.getAmount(ITEM_ID.GROWTOKEN) : player.gems;
   const currency = withTokens ? "`2Growtokens``" : "Gems";
-  player.variants.sendVariant(
-    Variant.from("OnStorePurchaseResult", `You've purchased \`0${product.name}\`\` for \`$${cost}\`\` ${currency}.\nYou have \`$${left}\`\` ${currency} left.\n\n\`5Received: \`\`\`0${received.join(", ")}\`\``),
+  player.variants.sendOnStorePurchaseResult(
+    `You've purchased \`0${product.name}\`\` for \`$${cost}\`\` ${currency}.\nYou have \`$${left}\`\` ${currency} left.\n\n\`5Received: \`\`\`0${received.join(", ")}\`\``,
   );
 }

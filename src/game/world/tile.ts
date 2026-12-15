@@ -77,6 +77,7 @@ export class Tile {
     // the client takes the placed block out of its backpack on its own when
     // it receives the tile change echo above
     if (!this.placementSource) player.removeItemInven(itemId, 1, false);
+    void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "place"));
     return true;
   }
 
@@ -130,9 +131,10 @@ export class Tile {
 
   /**
    * Triggered when the tile is punched with the fist.
+   * @param damage Raw damage dealt by this hit; defaults to one fist punch.
    * @returns true when the punch was allowed.
    */
-  public async onPunch(player: Player): Promise<boolean> {
+  public async onPunch(player: Player, damage = PUNCH_DAMAGE): Promise<boolean> {
     if (this.data.fg === 0 && this.data.bg === 0) return true;
 
     const itemMeta = this.item;
@@ -155,7 +157,8 @@ export class Tile {
       }
     }
 
-    this.applyDamage(player, PUNCH_DAMAGE);
+    this.applyDamage(player, damage);
+    void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "punch"));
 
     if ((this.data.damage ?? 0) >= (itemMeta.breakHits ?? 1)) {
       await this.onDestroy(player);
@@ -195,6 +198,7 @@ export class Tile {
 
     this.onDrop(player, destroyedItemId);
     addRoleXp(player, "builder", 1);
+    void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "break"));
 
     this.world.broadcast(
       GameUpdatePacket.create({
@@ -325,6 +329,14 @@ export class Tile {
   }
 
   /**
+   * Triggered when an item is used on this tile before generic placement,
+   * consumable or clothing handling. Returns true when the tile consumed it.
+   */
+  public async onItemUse(_player: Player, _item: ItemDefinition): Promise<boolean> {
+    return false;
+  }
+
+  /**
    * Triggered when the tile is wrenched.
    * @returns true when the player may configure the tile.
    */
@@ -365,6 +377,13 @@ export class Tile {
 
   /**
    * Applies punch damage to the tile and broadcasts it to the world.
+   *
+   * Damageable blocks of the LAB (39) and DEADLY_IF_ON (45) families flip
+   * their OPEN flag on every hit, exactly like the official `Tile::ApplyDamage`.
+   * The client applies the same toggle from the damage packet, so the server
+   * state has to follow it: an open E-Z Cook Oven is no longer collidable and
+   * items can be dropped on it. The toggleable tile classes (`SwitcheROO`,
+   * `ChestTile`) flip the flag themselves, so they are not handled here.
    */
   public applyDamage(player: Player, damage: number): void {
     if (player.currentWorld !== this.world.name) return;
@@ -379,6 +398,9 @@ export class Tile {
     const itemMeta = this.item;
     this.data.resetStateAt = Date.now() + (itemMeta?.resetStateAfter ?? 4) * 1000;
 
+    const togglesOpen = this.togglesOpenOnDamage();
+    if (togglesOpen) this.data.flags ^= TileFlags.OPEN;
+
     this.world.broadcast(
       GameUpdatePacket.create({
         type: TANK_PACKET_TYPE.TILE_APPLY_DAMAGE,
@@ -388,6 +410,23 @@ export class Tile {
         tileY: this.data.y,
       }).parse()!,
     );
+
+    if (togglesOpen) {
+      // the damage echo already toggles the flag client-side; the tile update
+      // makes the server state authoritative for every reader
+      this.tileUpdate();
+      this.world.markDirty();
+    }
+  }
+
+  /** Whether this block flips `TileFlags.OPEN` when it takes damage. */
+  protected togglesOpenOnDamage(): boolean {
+    if (this.data.fg === 0) return false;
+    const type = this.item?.type;
+    if (type === ActionTypes.LAB) return true;
+    // these two deadly-if-on items ignore the toggle in the official server
+    if (type === ActionTypes.DEADLY_IF_ON) return this.data.fg !== 3772 && this.data.fg !== 4712;
+    return false;
   }
 
   /** Full tile bytes: header plus extra data. */
@@ -446,26 +485,8 @@ export class Tile {
     return Math.floor(gems + bonus);
   }
 
-  /** Splits a gem total into the denominations the client can display. */
-  private splitGemsDrop(totalGems: number): number[] {
-    const GEM_LIMITS = [100, 50, 10, 5, 1];
-    const result: number[] = [];
-    let remaining = totalGems;
-    for (const limit of GEM_LIMITS) {
-      result.push(...Array<number>(Math.floor(remaining / limit)).fill(limit));
-      remaining %= limit;
-    }
-    return result;
-  }
-
-  protected spawnGems(player: Player, rarity: number, origin: "block" | "harvest" = "block"): void {
-    for (const gem of this.splitGemsDrop(this.randomizeGemsDrop(rarity))) {
-      this.world.drop(player, this.data.x * 32 + Math.floor(Math.random() * 16), this.data.y * 32 + Math.floor(Math.random() * 16), ITEM_ID.GEMS, gem, {
-        origin,
-        tree: true,
-        noSimilar: true,
-      });
-    }
+  protected spawnGems(_player: Player, rarity: number, _origin: "block" | "harvest" = "block"): void {
+    this.world.spawnGemsOnTile(this.data.x, this.data.y, this.randomizeGemsDrop(rarity));
   }
 }
 
@@ -496,7 +517,6 @@ export const PLAIN_ACTION_TYPES: ReadonlySet<number> = new Set([
   ActionTypes.SUNGATE,
   ActionTypes.PROFILE,
   ActionTypes.DEADLY_IF_ON,
-  ActionTypes.COMPACTOR,
   ActionTypes.WIND,
   ActionTypes.PETFISH,
   ActionTypes.STEAMPUNK,

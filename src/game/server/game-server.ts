@@ -15,6 +15,7 @@ import { GameUpdatePacket } from "../packets/game-packet";
 import { PlayerDB, SessionDB } from "../../database/services";
 import { GameMessageMap } from "../network/game-message-handler";
 import { handleTankPacket } from "../network/tank-handler";
+import { socialManager } from "../social/social-manager";
 
 export interface GameServerEvents {
   "server:started": (data: { port: number; serverLabel: string }) => void;
@@ -257,6 +258,13 @@ export class GameServer extends EventEmitter {
               player.loadFromRecord({ id: player.playerId, name: player.tankIDName, display_name: player.tankIDName } as Parameters<typeof player.loadFromRecord>[0]);
               logger.warn({ id: player.id, playerId: player.playerId }, "player record not found, using defaults");
             }
+            if (player.isBannedNow()) {
+              const expiry = player.bannedUntil === "9999-12-31T23:59:59.999Z" ? "permanently" : `until ${new Date(player.bannedUntil!).toUTCString()}`;
+              player.variants.sendOnConsoleMessage(`\`4You are banned ${expiry}.\`\``);
+              player.disconnectLater();
+              return;
+            }
+            void socialManager.ensureLoaded(player);
 
             // a second game connection of the same account replaces the first
             // one; the login connection that redirected us is skipped because

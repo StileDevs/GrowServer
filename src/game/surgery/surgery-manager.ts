@@ -626,6 +626,7 @@ function finishSurgery(player: Player, world: World): void {
     player.quests.surgerySkill = Math.min(100, player.quests.surgerySkill + 1);
     player.quests.incrementSurgeryDone();
     addRoleXp(player, "surgeon", 10);
+    void import("../achievements").then(({ achievementManager }) => achievementManager.record(player, "surgery"));
 
     let surgXp = 100;
     if (player.playMods.has("deep_fried_ice_cream")) surgXp = Math.round(surgXp * 1.5);

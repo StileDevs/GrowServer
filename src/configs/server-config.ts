@@ -18,7 +18,16 @@ export interface ServerConfig {
     cdn_server?: string | undefined;
     cdn_server_path?: string | undefined;
   };
+  social: {
+    enable_friends: boolean;
+    max_friends: number;
+    max_ignores: number;
+    friendcast_cooldown_ms: number;
+    warp_to_friend: boolean;
+  };
 }
+
+export type SocialConfig = ServerConfig["social"];
 
 const DEFAULT_SERVER_CONFIG: ServerConfig = {
   server: {
@@ -31,6 +40,13 @@ const DEFAULT_SERVER_CONFIG: ServerConfig = {
     default_cdn_server: "growserver-cache.netlify.app",
     cdn_server: "cdn.growserver.test",
     cdn_server_path: "growtopia/",
+  },
+  social: {
+    enable_friends: true,
+    max_friends: 100,
+    max_ignores: 50,
+    friendcast_cooldown_ms: 30000,
+    warp_to_friend: true,
   },
 };
 
@@ -59,6 +75,23 @@ const DEFAULT_TOML_CONTENT = `# GrowServer Configuration File
 
   # Where it stores the CDN server content.
   cdn_server_path = "growtopia/"
+
+
+[social]
+  # Friend list, ignore list, private messages and friendcast.
+  enable_friends = true
+
+  # Maximum number of friends a player may add.
+  max_friends = 100
+
+  # Maximum number of players a player may ignore.
+  max_ignores = 50
+
+  # Milliseconds between two friendcasts. Set to 0 to disable friendcast.
+  friendcast_cooldown_ms = 30000
+
+  # Allows warping to an online friend from the friend edit dialog.
+  warp_to_friend = true
 `;
 
 let serverConfig: ServerConfig = DEFAULT_SERVER_CONFIG;
@@ -121,6 +154,32 @@ async function resolveServerConfigPath(): Promise<string> {
   }
 
   return join("configs", "server.toml");
+}
+
+/** Parses the `[social]` table, falling back to safe defaults per key. */
+function parseSocialConfig(raw: unknown): SocialConfig {
+  const defaults = DEFAULT_SERVER_CONFIG.social;
+  const obj = (raw as Record<string, unknown>) || {};
+
+  const toInteger = (key: string, fallback: number, min: number): number => {
+    const value = obj[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+    const rounded = Math.floor(value);
+    return rounded >= min ? rounded : fallback;
+  };
+
+  return {
+    enable_friends: typeof obj["enable_friends"] === "boolean" ? obj["enable_friends"] : defaults.enable_friends,
+    max_friends: toInteger("max_friends", defaults.max_friends, 1),
+    max_ignores: toInteger("max_ignores", defaults.max_ignores, 1),
+    friendcast_cooldown_ms: toInteger("friendcast_cooldown_ms", defaults.friendcast_cooldown_ms, 0),
+    warp_to_friend: typeof obj["warp_to_friend"] === "boolean" ? obj["warp_to_friend"] : defaults.warp_to_friend,
+  };
+}
+
+/** Returns the active social configuration. */
+export function getSocialConfig(): SocialConfig {
+  return serverConfig.social ?? DEFAULT_SERVER_CONFIG.social;
 }
 
 /**
@@ -192,6 +251,7 @@ export async function loadServerConfig(): Promise<ServerConfig> {
         cdn_server: cdnServer,
         cdn_server_path: cdnServerPath,
       },
+      social: parseSocialConfig(parsed["social"]),
     };
 
     serverConfig = loadedConfig;

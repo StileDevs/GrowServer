@@ -8,6 +8,13 @@ import { PLAYER_ROLE_NAMES } from "../../constants";
 import { ITEM_ID } from "../world/constants";
 import { worldManager } from "../world/world-manager";
 import { questDailyDialog, sendGoalsDialog } from "../quests";
+import { tradeManager } from "../trade";
+import { socialManager } from "../social";
+import { playerReportDialog } from "../moderation";
+import { achievementListDialog } from "../achievements";
+import { notebookDialog } from "../notebook";
+import { emojisDialog, titleEditDialog } from "../profile";
+import { getSocialConfig } from "../../configs/server-config";
 import { registerDialog } from "./dialog-handler";
 
 /** Buttons of the wrench menu that open one of the client's RML pages. */
@@ -18,6 +25,19 @@ const RML_PAGES: Record<string, string> = {
 
 function wrenchButton(dialog: DialogBuilder, name: string, image: string): DialogBuilder {
   return dialog.raw(`add_custom_button|${name}|image:interface/large/${image}.rttex;image_size:400,260;width:0.19;|\n`);
+}
+
+/** Private message compose dialog opened from another player's wrench menu. */
+function wrenchMessageDialog(target: Player): string {
+  return new DialogBuilder()
+    .defaultColor()
+    .raw(`add_label_with_icon|big|\`5Message to \`\`${target.displayName}\`\`|left|660|\n`)
+    .raw("add_text_input|text|||80|left|\n")
+    .embed("netID", target.netID)
+    .raw("add_button|send|`5Send``|noflags|0|0|\n")
+    .raw("add_button|back|Back|noflags|0|0|\n")
+    .raw("end_dialog|wrench_message|||\n")
+    .str();
 }
 
 /**
@@ -150,12 +170,45 @@ registerDialog("popup", (player, action) => {
       player.variants.sendOnDialogRequest(dialog.str());
       return;
     }
-    case "trade":
-    case "sendpm":
-    case "friend_add":
-    case "ignore_player":
+    case "trade": {
+      if (target && target !== player) tradeManager.openWindow(player, target);
+      return;
+    }
+    case "sendpm": {
+      if (target && target !== player) player.variants.sendOnDialogRequest(wrenchMessageDialog(target));
+      return;
+    }
+    case "friend_add": {
+      if (!target || target === player) return;
+      if (!getSocialConfig().enable_friends) {
+        player.variants.sendOnConsoleMessage("`4Friend stuff is disabled on this server.``");
+        return;
+      }
+      void socialManager.initiateFriendRequest(player, target);
+      return;
+    }
+    case "ignore_player": {
+      if (target && target !== player) void socialManager.ignorePlayer(player, target);
+      return;
+    }
     case "report_player":
-      player.variants.sendOnConsoleMessage("`4That feature isn't available on this server yet.``");
+      if (target && target !== player) player.variants.sendOnDialogRequest(playerReportDialog(target));
+      return;
+    case "alist":
+      void player.achievements.ensureLoaded().then(() => {
+        player.variants.sendOnDialogRequest(achievementListDialog(player));
+      });
+      return;
+    case "notebook_edit":
+      void player.notebook.ensureLoaded().then(() => {
+        player.variants.sendOnDialogRequest(notebookDialog(player));
+      });
+      return;
+    case "title_edit":
+      player.variants.sendOnDialogRequest(titleEditDialog(player));
+      return;
+    case "emojis":
+      player.variants.sendOnDialogRequest(emojisDialog(player));
       return;
     default: {
       const page = RML_PAGES[button];
@@ -166,6 +219,29 @@ registerDialog("popup", (player, action) => {
       if (button) logger.debug({ button, player: player.tankIDName }, "unhandled wrench menu button");
     }
   }
+});
+
+registerDialog("wrench_message", async (player, action) => {
+  const button = action.get("buttonClicked");
+  const targetNetId = action.getInt("netID", 0, -1);
+  const target = player.world?.players.find((other) => other.netID === targetNetId);
+  if (!target) return;
+
+  if (button === "back") {
+    player.variants.sendOnDialogRequest(otherProfileDialog(target));
+    return;
+  }
+  if (button !== "send") return;
+  if (player.state.isMuted) {
+    player.variants.sendOnConsoleMessage("`6>> `4Oops:`` You can't `$/msg`` people until the tape comes off your mouth.``");
+    return;
+  }
+
+  const text = action.get("text").replace(/`./g, "").trim();
+  if (!text) return;
+
+  player.variants.sendOnConsoleMessage(`\`6/msg ${target.tankIDName} ${text}`);
+  player.variants.sendOnConsoleMessage(await socialManager.sendPrivateMessage(player, target.tankIDName, text));
 });
 
 registerDialog("worlds_list", () => {});

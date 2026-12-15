@@ -157,7 +157,7 @@ export class XenoniteTile extends Tile {
           .addSpacer("small");
       }
       dialog.addCheckbox("checkbox_block_pwr", "Block Use of Powerups", settings.flags2 & XENO_B_POWERUPS ? "selected" : "not_selected").addSpacer("small");
-      dialog.endDialog("xenonite_edit", "Update", "Cancel");
+      dialog.endDialog("xenonite_edit", "Cancel", "Update");
     }
 
     player.variants.sendOnDialogRequest(dialog.str());

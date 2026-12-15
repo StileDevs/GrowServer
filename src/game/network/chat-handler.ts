@@ -4,6 +4,8 @@ import { Variant } from "../packets/variants";
 import type { Player } from "../player";
 import { executeCommand } from "../commands";
 import { PLAYER_ROLE } from "../../constants";
+import { hidesSender } from "../social/ignore";
+import { broadcastModChat } from "../moderation/moderation-manager";
 
 /**
  * Handles the `input` action: slash commands or world chat.
@@ -24,13 +26,21 @@ export async function handleChatInput(player: Player, rawText: string): Promise<
   }
 
   if (text.startsWith("/")) {
-    player.variants.sendOnConsoleMessage(`\`6${text}`);
     try {
       await executeCommand(player, text.slice(1));
     } catch (err) {
       logger.warn({ err, text, player: player.tankIDName }, "command failed");
       player.variants.sendOnConsoleMessage("`4Unknown command.`` Enter `$/help`` for a list of valid commands");
     }
+    return;
+  }
+
+  if (text.startsWith("@") && text.length > 1) {
+    if (!player.isModerator) {
+      player.variants.sendOnConsoleMessage("`4Only moderators can use the mod chat channel.``");
+      return;
+    }
+    broadcastModChat(player, text.slice(1));
     return;
   }
 
@@ -45,6 +55,11 @@ export async function handleChatInput(player: Player, rawText: string): Promise<
 export async function broadcastWorldChat(player: Player, rawMessage: string): Promise<void> {
   const world = player.world;
   if (!world) return;
+  player.refreshModerationState();
+  if (player.state.isMuted) {
+    player.variants.sendOnConsoleMessage("`6>> `4Oops:`` You'll have to wait until the tape comes off your mouth.``");
+    return;
+  }
 
   // strip color codes from player chat so nobody can impersonate the server
   const message = rawMessage.replace(/`./g, "").trim();
@@ -77,8 +92,11 @@ export async function broadcastWorldChat(player: Player, rawMessage: string): Pr
   // GTOS reference:
   // Player::OnConsoleMessage(currentPeer, "CP:_PL:0_OID:_CT:[W]_ `6<`w" + displayName + "`6> `$player_chat=`" + chatcode + message);
   // Player::OnTalkBubble(currentPeer, netID, "`" + ccode + message, 0, false);
-  world.broadcastVariant(Variant.from("OnTalkBubble", player.netID, "CP:_PL:0_OID:_`" + ccode + message, 0, 0));
-  world.broadcastVariant(
-    Variant.from("OnConsoleMessage", "CP:_PL:0_OID:_CT:[W]_ `6<" + name + "`6> `$player_chat=`" + chatcode + message),
-  );
+  const bubble = Variant.from("OnTalkBubble", player.netID, "CP:_PL:0_OID:_`" + ccode + message, 0, 0).parse();
+  const consoleLine = Variant.from("OnConsoleMessage", "CP:_PL:0_OID:_CT:[W]_ `6<" + name + "`6> `$player_chat=`" + chatcode + message).parse();
+  for (const other of world.players) {
+    if (hidesSender(other, player.playerId)) continue;
+    other.sendBuffer(bubble);
+    other.sendBuffer(consoleLine);
+  }
 }

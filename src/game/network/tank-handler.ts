@@ -6,9 +6,14 @@ import { useConsumable } from "../item/consumables";
 import type { GameUpdatePacket } from "../packets/game-packet";
 import { Variant } from "../packets/variants";
 import type { Player } from "../player";
-import { ActionTypes, ITEM_ID } from "../world/constants";
+import { ActionTypes, ITEM_ID, TileFlags } from "../world/constants";
 import { isPlaceableType, tileFrom } from "../world/tiles";
+import { isPasswordDoorTile, travelThroughDoor } from "../world/tiles/door-tile";
+import { MYSTERY_DOOR_ITEM, useMysteryDoor } from "../world/tiles/mystery-door-tile";
+import { sendPasswordDoorDialog } from "../world/tiles/password-door-tile";
+import { playerHasAccessToEdit } from "../world/tiles/tile-helpers";
 import type { World } from "../world/world";
+import type { TileData } from "../world/types";
 import { worldManager } from "../world/world-manager";
 import { handleFishingCast, handleFishingMovement, handleFishingPunch } from "../fishing/fishing-manager";
 import { tickGeiger } from "../geiger/geiger-manager";
@@ -85,6 +90,27 @@ async function raymanPunch(player: Player, world: World, data: GameUpdatePacket[
   }
 }
 
+/** Raw damage dealt by digging tools, enough to break their targets in one hit. */
+const DIGGING_TOOL_DAMAGE = 50;
+/** Particle effect shown when a digging tool breaks its target block. */
+const DIGGING_TOOL_EFFECT = 97;
+
+/**
+ * Block id that the equipped digging tool breaks in one hit, or undefined
+ * when the tool does not match the tile.
+ */
+function diggingToolBlock(player: Player, block: TileData): number | undefined {
+  const hand = player.inventory.clothes.hand;
+  if (hand === ITEM_ID.DIGGERS_SPADE) {
+    if (block.fg === ITEM_ID.DIRT) return block.fg;
+    if (block.fg === 0 && block.bg === ITEM_ID.CAVE_BACKGROUND) return block.bg;
+  } else if (hand === ITEM_ID.POSEIDONS_DIGGER_TRIDENT) {
+    if (block.fg === ITEM_ID.DEEP_SAND) return block.fg;
+    if (block.fg === 0 && block.bg === ITEM_ID.OCEAN_ROCK) return block.bg;
+  }
+  return undefined;
+}
+
 /** Punch, wrench or place on a tile. */
 async function TileChangeRequest(player: Player, tank: GameUpdatePacket, world: World): Promise<void> {
   const data = tank.data;
@@ -98,7 +124,14 @@ async function TileChangeRequest(player: Player, tank: GameUpdatePacket, world: 
   if (data.itemID === ITEM_ID.FIST) {
     if (handleFishingPunch(player, world)) return;
     if (await handleCuttingBoardSlice(player, world, block)) return;
-    await tileFrom(world, block).onPunch(player);
+    const diggingBlock = diggingToolBlock(player, block);
+    const punched =
+      diggingBlock === undefined
+        ? await tileFrom(world, block).onPunch(player)
+        : await tileFrom(world, block).onPunch(player, DIGGING_TOOL_DAMAGE);
+    if (punched && diggingBlock !== undefined) {
+      world.sendParticleEffect(DIGGING_TOOL_EFFECT, block.x * 32 + 16, block.y * 32 + 16, diggingBlock);
+    }
     if (player.inventory.clothes.hand === ITEM_ID.RAYMANS_FIST) await raymanPunch(player, world, data);
   } else if (data.itemID === ITEM_ID.WRENCH) {
     if (handleSurgeryWrench(player, world, data.tileX, data.tileY, block.fg)) return;
@@ -116,6 +149,8 @@ async function TileChangeRequest(player: Player, tank: GameUpdatePacket, world: 
     if (await handleOvenItemPlace(player, world, block, itemMeta.id ?? 0)) return;
 
     if (await handleFishingCast(player, world, data.itemID, data.tileX, data.tileY)) return;
+
+    if (await tileFrom(world, block).onItemUse(player, itemMeta)) return;
 
     if (type === ActionTypes.CONSUMABLE) {
       await useConsumable(player, world, itemMeta, data.tileX, data.tileY);
@@ -164,31 +199,33 @@ async function TileActivateRequest(player: Player, tank: GameUpdatePacket, world
   if (block?.fg === ITEM_ID.MAIN_DOOR) return player.leaveWorld();
   if (!block?.door) return;
 
-  const [rawWorld, rawId] = (block.door.destination ?? "").split(":");
-  const targetWorld = rawWorld?.trim().toUpperCase() || world.name;
-  const targetId = rawId?.trim().toUpperCase() ?? "";
-
-  if (targetWorld === "EXIT") return player.leaveWorld();
-
-  if (targetWorld === world.name) {
-    const door = (targetId && world.data.blocks.find((b) => b.door?.id?.toUpperCase() === targetId)) || world.mainDoor;
-    const x = (door?.x ?? 0) * 32;
-    const y = (door?.y ?? 0) * 32;
-
-    player.state.x = x;
-    player.state.y = y;
-    player.variants.sendOnZoomCamera(10000, 1000);
-    for (const other of world.players) {
-      other.variants.sendOnSetFreezeState(player.netID, false);
-      other.variants.sendOnSetPos(player.netID, x, y);
-      other.variants.sendOnPlayPositioned("audio/door_open.wav", player.netID);
-    }
+  // the door extra's lock bit (serialized as 0x8) restricts use to editors
+  if (!(block.flags & TileFlags.PUBLIC) && !(await playerHasAccessToEdit(world, player, block))) {
+    player.sendTextBubble("The door is locked.", false);
     return;
   }
 
-  const destination = await worldManager.get(targetWorld);
-  const door = (targetId && destination.data.blocks.find((b) => b.door?.id?.toUpperCase() === targetId)) || destination.mainDoor;
-  await player.enterWorld(targetWorld, door?.x, door?.y);
+  const centerX = block.x * 32 + 16;
+  const centerY = block.y * 32 + 16;
+  if (Math.hypot(player.state.x - centerX, player.state.y - centerY) > 128) {
+    player.sendTextBubble("You can't reach that!", false);
+    return;
+  }
+
+  if (isPasswordDoorTile(block)) {
+    if (!(block.door.password ?? "")) {
+      player.sendTextBubble("No password has been set yet!", false);
+      return;
+    }
+    sendPasswordDoorDialog(player, block);
+    return;
+  }
+  if (block.fg === MYSTERY_DOOR_ITEM) {
+    await useMysteryDoor(player, world, block);
+    return;
+  }
+
+  await travelThroughDoor(player, world, block.door.destination ?? "");
 }
 
 /** Picking up a dropped item. */

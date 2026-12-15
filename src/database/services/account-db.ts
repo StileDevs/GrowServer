@@ -1,4 +1,4 @@
-import { sql } from "kysely";
+﻿import { sql } from "kysely";
 import { db } from "../db";
 import type { AccountRecord, NewAccountRecord, AccountRecordUpdate, PlayerRecord } from "../tables";
 import { logger } from "../../utils/logger";
@@ -80,6 +80,12 @@ export class AccountDB {
         "players.play_mods as player_play_mods",
         "players.quest_data as player_quest_data",
         "players.home_world as player_home_world",
+        "players.settings_flags as player_settings_flags",
+        "players.muted_until as player_muted_until",
+        "players.banned_until as player_banned_until",
+        "players.moderation_note as player_moderation_note",
+        "players.title as player_title",
+        "players.growmojis as player_growmojis",
         "players.role_id as player_role_id",
         "players.inventory as player_inventory",
         "players.last_seen_time as player_last_seen_time",
@@ -130,6 +136,12 @@ export class AccountDB {
       play_mods: result.player_play_mods,
       quest_data: result.player_quest_data,
       home_world: result.player_home_world,
+      settings_flags: result.player_settings_flags,
+      muted_until: result.player_muted_until,
+      banned_until: result.player_banned_until,
+      moderation_note: result.player_moderation_note,
+      title: result.player_title,
+      growmojis: result.player_growmojis,
       role_id: result.player_role_id,
       inventory: result.player_inventory,
       last_seen_time: result.player_last_seen_time,

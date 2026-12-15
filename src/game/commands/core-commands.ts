@@ -13,6 +13,7 @@ import { questDailyDialog, sendGoalsDialog } from "../quests";
 import { ActionTypes, ITEM_ID, LOCKS } from "../world/constants";
 import { worldManager } from "../world/world-manager";
 import { canUseCommand, commands, registerCommand, type ChatCommand } from "./registry";
+import { hidesSender } from "../social/ignore";
 
 const ROLE_NAMES = PLAYER_ROLE_NAMES;
 
@@ -102,10 +103,15 @@ registerCommand({
     const worldLabel = player.world?.signalJammed ? "`4JAMMED!``" : location;
     const textColor = player.isDeveloper ? "`5" : player.isModerator ? "`^" : "`$";
 
-    serverManager.broadcast(
-      Variant.from("OnConsoleMessage", "CP:_PL:0_OID:_CT:[SB]_ `5** from (`0" + player.formattedName + "`````5) in [```$" + worldLabel + "```5] ** : ``" + textColor + message + "``").parsePacket(),
-    );
-    for (const other of serverManager.players.values()) other.sendSfx("audio/beep.wav");
+    const packet = Variant.from(
+      "OnConsoleMessage",
+      "CP:_PL:0_OID:_CT:[SB]_ `5** from (`0" + player.formattedName + "`````5) in [```$" + worldLabel + "```5] ** : ``" + textColor + message + "``",
+    ).parsePacket();
+    const recipients = serverManager.players.filter((other) => !hidesSender(other, player.playerId));
+    for (const other of recipients) {
+      other.send(packet);
+      other.sendSfx("audio/beep.wav");
+    }
   },
 });
 
@@ -131,6 +137,7 @@ registerCommand({
       .str();
 
     for (const other of serverManager.players.values()) {
+      if (hidesSender(other, player.playerId)) continue;
       other.variants.sendOnDialogRequest(dialog);
       other.sendSfx("audio/beep.wav");
     }

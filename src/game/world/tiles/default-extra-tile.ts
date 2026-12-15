@@ -24,31 +24,22 @@ const EMPTY_STR = [0, 0];
 const SIGN_LIKE = [2, ...EMPTY_STR, ...FF32];
 
 const DEFAULT_EXTRA_BY_ACTION: Partial<Record<number, number[]>> = {
-  [ActionTypes.MAILBOX]: SIGN_LIKE,
-  [ActionTypes.BULLETIN]: SIGN_LIKE,
-  [ActionTypes.DONATION_BOX]: SIGN_LIKE,
-  [ActionTypes.SECURITY_CAMERA]: SIGN_LIKE,
   [ActionTypes.PROVIDER]: [9, ...z(4)], // u32 age
   [ActionTypes.ACHIEVEMENT]: [10, ...FF32, 0x7f], // u32 owner, u8 achievement
-  [ActionTypes.MANNEQUIN]: [14, ...EMPTY_STR, 0, ...FF32, ...z(18)], // str, u8, u32 hair color, 9x u16 clothes
-  [ActionTypes.MAGIC_EGG]: [15, ...z(4)],
   [ActionTypes.XENONITE]: [18, ...z(5)], // u8 + u32
   [ActionTypes.DRESSUP]: [19, ...z(18)], // 9x u16
   [ActionTypes.CRYSTAL]: [20, ...EMPTY_STR],
   [ActionTypes.BURGLAR]: [21, ...EMPTY_STR, ...z(5)], // str, u32, u8
-  [ActionTypes.SPOTLIGHT]: [22],
+  [ActionTypes.MAGIC_EGG]: [15, ...z(4)],
   [ActionTypes.FISHTANK]: [25, ...z(5)], // u8 flags, u32 fish count
-  [ActionTypes.SOLAR]: [26, ...z(5)],
   [ActionTypes.FORGE]: [27, ...z(4)],
   [ActionTypes.GIVING_TREE]: [28, ...z(6)],
-  [ActionTypes.STEAM_ORGAN]: [30, ...z(5)],
   [ActionTypes.TAMAGOTCHI]: [31, 0, ...EMPTY_STR, ...z(12), 0, ...z(16)], // u8, str, 3x u32, u8, 4x u32
   [ActionTypes.FLAG]: [33, ...EMPTY_STR],
   [ActionTypes.LOBSTER_TRAP]: [34],
   [ActionTypes.ART_CANVAS]: [35, ...z(4), ...EMPTY_STR], // u32 item, str
   [ActionTypes.BATTLE_CAGE]: [36, ...EMPTY_STR, ...z(12)],
   [ActionTypes.PET_TRAINER]: [37, ...EMPTY_STR, ...z(8)],
-  [ActionTypes.STEAM_ENGINE]: [38, ...z(4)],
   [ActionTypes.LOCKBOT]: [39, ...z(4)],
   [ActionTypes.WEATHER_SPECIAL]: [40, ...z(4)], // u32 item/color
   [ActionTypes.SPIRIT_STORAGE]: [41, ...z(4)],
@@ -66,7 +57,6 @@ const DEFAULT_EXTRA_BY_ACTION: Partial<Record<number, number[]>> = {
   [ActionTypes.SUPER_MUSIC]: [56, ...EMPTY_STR, ...z(4)],
   [ActionTypes.GEIGER_CHARGER]: [57, ...z(4)],
   [ActionTypes.ADVENTURE_RESET]: [58],
-  [ActionTypes.TOMB_ROBBER]: [59],
   [ActionTypes.FACTION]: [60, ...z(5)],
   // Training Port (Fishgotchi Tank): u32 fish_lb, u16 status, u32 item_id, u32 total_exp, 8B unk1, u32 fish_level, u32 unk2, 5B unk3 (35 bytes)
   [ActionTypes.FISHGOTCHI_TANK]: [61, ...z(35)],

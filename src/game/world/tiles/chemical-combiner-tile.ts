@@ -59,9 +59,11 @@ function findCombineRecipeByIds(ingredientIds: readonly number[]): MatchedCombin
  * E-Z Cook Oven (952), Laboratory (932), Microwave (1472), Barbecue Grill (1664),
  * Witch's Cauldron (1772), Sacred Well (2262), Elven Loom (2878), etc.
  *
- * Dropping 3 ingredients on the tile and punching it combines them into the
- * resulting item. When no dropped items are on the tile, punching damages and
- * breaks the block normally.
+ * These blocks are collidable while closed and flip their OPEN flag on every
+ * punch (see `Tile.applyDamage`), like the official server. Ingredients can
+ * only be dropped on the tile while it is open. Dropping 3 ingredients on the
+ * open tile and punching it combines them into the resulting item; combining
+ * does not damage the block, so the result can be picked up right away.
  */
 export class ChemicalCombinerTile extends Tile {
   public override async onPunch(player: Player): Promise<boolean> {

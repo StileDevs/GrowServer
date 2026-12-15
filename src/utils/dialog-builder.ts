@@ -1,3 +1,28 @@
+/** One entry of an icon grid dialog. */
+export interface DialogGridItem {
+  id: string | number;
+  text: string;
+  itemId: string | number;
+  count?: number;
+}
+
+/** One entry of a two-column button dialog. */
+export interface DialogListEntry {
+  id: string | number;
+  text: string;
+}
+
+/** Options of a standard confirmation page. */
+export interface ConfirmationDialogOptions {
+  title?: string;
+  message: string;
+  dialogName: string;
+  confirmId?: string;
+  confirmText?: string;
+  cancelId?: string;
+  cancelText?: string;
+}
+
 export class DialogBuilder {
   #str = "";
 
@@ -194,7 +219,7 @@ export class DialogBuilder {
    */
 
   public addSmallText(str: string): DialogBuilder {
-    this.#str += `add_smalltext|${str}|\n`;
+    this.#str += `add_smalltext|${str}|left|\n`;
     return this;
   }
 
@@ -319,7 +344,85 @@ export class DialogBuilder {
   }
 
   /**
-   * Adds a raw dialog, useful if the function for that specific dialog would not be here
+   * Adds one page of an icon button grid, breaking rows every `columns` items.
+   * Navigation buttons are appended when the entries span more than one page.
+   */
+  public addItemGridPage(
+    items: DialogGridItem[],
+    options: {
+      columns?: number;
+      page?: number;
+      pageSize?: number;
+      prevId?: string;
+      nextId?: string;
+      emptyText?: string;
+    } = {},
+  ): DialogBuilder {
+    const columns = Math.max(1, options.columns ?? 4);
+    const pageSize = options.pageSize ?? columns * 4;
+    const page = Math.max(0, options.page ?? 0);
+    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    const visible = items.slice(page * pageSize, (page + 1) * pageSize);
+
+    if (visible.length === 0 && options.emptyText) {
+      this.addTextBox(options.emptyText);
+    }
+
+    visible.forEach((item, index) => {
+      this.addButtonWithIcon(item.id, item.itemId, item.text, "left", item.count ?? 0);
+      if ((index + 1) % columns === 0 || index === visible.length - 1) this.addCustomBreak();
+    });
+
+    if (pageCount > 1) {
+      this.addSpacer("small");
+      if (page > 0) this.addButton(`${options.prevId ?? "prev"}_${page - 1}`, "`5< Prev``");
+      if (page + 1 < pageCount) this.addButton(`${options.nextId ?? "next"}_${page + 1}`, "`5Next >``");
+    }
+
+    return this;
+  }
+
+  /**
+   * Adds buttons in a two-column layout. Buttons are emitted in pairs with a
+   * custom break after each row so the client renders two per line.
+   */
+  public addTwoColumnList(entries: DialogListEntry[]): DialogBuilder {
+    for (let index = 0; index < entries.length; index += 2) {
+      const left = entries[index];
+      const right = entries[index + 1];
+      if (left) this.addButton(String(left.id), left.text);
+      if (right) this.addButton(String(right.id), right.text);
+      this.addCustomBreak();
+    }
+    return this;
+  }
+
+  /**
+   * Appends a confirmation page with a message and confirm/cancel buttons.
+   * The caller only needs to add the title icon or extra rows before calling it.
+   */
+  public addConfirmation(options: ConfirmationDialogOptions): DialogBuilder {
+    const confirmId = options.confirmId ?? "confirm";
+    const cancelId = options.cancelId ?? "cancel";
+    const confirmText = options.confirmText ?? "Yes";
+    const cancelText = options.cancelText ?? "No";
+
+    if (options.title) this.addLabel(options.title, "big");
+    this.addSpacer("small").addTextBox(options.message).addSpacer("small").addButton(confirmId, confirmText).addButton(cancelId, cancelText).endDialog(options.dialogName, cancelId, confirmId);
+    return this;
+  }
+
+  /**
+   * Starts a wrench menu page. The client uses `add_popup_name` to label the
+   * dialog page in its multi-page wrench window.
+   */
+  public addWrenchPage(pageId: string): DialogBuilder {
+    this.#str += `add_popup_name|${pageId}|\n`;
+    return this;
+  }
+
+  /**
+   * Adds raw dialog, useful if the function for that specific dialog would not be here
    * @param {string} str The dialog to add
    * @return {DialogBuilder}
    */

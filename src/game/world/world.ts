@@ -8,6 +8,8 @@ import { PlayerDB } from "../../database/services/player-db";
 import { GameUpdatePacket } from "../packets/game-packet";
 import { int32, Variant } from "../packets/variants";
 import { getItem } from "../item/item-utils";
+import { tradeManager } from "../trade/trade-manager";
+import { socialManager } from "../social/social-manager";
 import type { Player } from "../player";
 import { serverManager } from "../server/server-manager";
 import { tileFrom } from "./tiles";
@@ -15,6 +17,8 @@ import { upgradeXenonite } from "./tiles/xenonite-tile";
 import { isAntigravityActive } from "./tiles/antigravity-tile";
 import { DEFAULT_MUSIC_BPM, ActionTypes, CLIENT_UNAMPLIFIED_MUSIC_TYPE, ITEM_ID, JAMMERS, MUSIC_BLOCKS, LockPermission, SIGNAL_JAMMER, TileFlags, WEATHER_CLEAR, WORLD_DATA_VERSION } from "./constants";
 import type { DroppedItem, TileData, WorldData, XenoniteSettings } from "./types";
+
+const GEM_DENOMINATIONS = [100, 50, 10, 5, 1] as const;
 
 export interface DropOptions {
   /** Explicit collection provenance; animation flags do not authorize collection. */
@@ -121,15 +125,14 @@ export class World {
   }
 
   /** Plays a particle effect (SEND_PARTICLE_EFFECT) at a pixel position for everyone here. */
-  public sendParticleEffect(effectId: number, x: number, y: number, delayMs = 0): void {
+  public sendParticleEffect(effectId: number, x: number, y: number, value = 0): void {
     this.broadcast(
       GameUpdatePacket.create({
         type: TANK_PACKET_TYPE.SEND_PARTICLE_EFFECT,
-        netID: effectId,
-        speedY: effectId,
+        buildRange: effectId,
         posX: x,
         posY: y,
-        float_var: delayMs,
+        speedX: value,
       }).parse()!,
     );
   }
@@ -535,6 +538,8 @@ export class World {
   public leave(player: Player): void {
     if (player.world !== this) return;
     clearMagplantRemote(player);
+    tradeManager.onPlayerLeft(player);
+    socialManager.onPlayerLeft(player);
 
     const leftNetId = player.netID;
     // captured before the world is detached: the name color depends on it
@@ -544,8 +549,9 @@ export class World {
     player.netID = 0;
     // Geiger targets belong to a world; a new world starts a new hunt
     player.geiger = null;
-    // the crystal's powers only apply inside the world
+    // the crystal's and spotlight's effects only apply inside the world
     player.playMods.remove("xenonite");
+    player.playMods.remove("spotlight");
     player.state.world.name = "";
     player.lastCheckpoint = null;
     player.actions.sendPlaySfx("audio/door_shut.wav");
@@ -571,6 +577,12 @@ export class World {
   public drop(player: Player, x: number, y: number, id: number, amount: number, { tree, noSimilar, origin }: DropOptions = {}): void {
     if (origin === "block" || origin === "harvest") amount = collectMagplantDrop(this, id, amount, { x, y });
     if (amount <= 0) return;
+    if (id === ITEM_ID.GEMS) {
+      const tileX = Math.floor((x + 8) / 32);
+      const tileY = Math.floor((y + 8) / 32);
+      this.spawnGemsOnTile(tileX, tileY, amount, tree ? -1 : player.netID);
+      return;
+    }
     const tank = GameUpdatePacket.create({
       type: TANK_PACKET_TYPE.ITEM_CHANGE_OBJECT,
       netID: -1,
@@ -626,6 +638,94 @@ export class World {
   }
 
   /**
+   * Adds gems to a tile and rewrites every gem pile centered on it into the
+   * denominations the client displays: purple 100, green 50, red 10, blue 5
+   * and yellow 1. Existing gem objects are reused when their value is still
+   * needed, surplus ones are removed and missing ones are spawned.
+   */
+  public spawnGemsOnTile(tileX: number, tileY: number, total: number, targetNetID = -1): void {
+    if (total <= 0) return;
+
+    const tileLeft = tileX * 32;
+    const tileTop = tileY * 32;
+    const tileGems = this.data.dropped.items.filter((item) => {
+      if (item.id !== ITEM_ID.GEMS) return false;
+      const centerX = item.x + 8;
+      const centerY = item.y + 8;
+      return centerX >= tileLeft && centerX < tileLeft + 32 && centerY >= tileTop && centerY < tileTop + 32;
+    });
+
+    let value = total;
+    for (const gem of tileGems) value += gem.amount;
+
+    const needed: number[] = [];
+    let remaining = value;
+    for (const denomination of GEM_DENOMINATIONS) {
+      while (remaining >= denomination) {
+        needed.push(denomination);
+        remaining -= denomination;
+      }
+    }
+
+    const kept = new Set<DroppedItem>();
+    const missing: number[] = [];
+    for (const denomination of needed) {
+      const existing = tileGems.find((gem) => !kept.has(gem) && gem.amount === denomination);
+      if (!existing) {
+        missing.push(denomination);
+        continue;
+      }
+      kept.add(existing);
+      if (existing.block.x !== tileX || existing.block.y !== tileY) {
+        existing.block = { x: tileX, y: tileY };
+      }
+    }
+
+    const discarded = tileGems.filter((gem) => !kept.has(gem));
+    for (const gem of discarded) {
+      this.broadcast(
+        GameUpdatePacket.create({
+          type: TANK_PACKET_TYPE.ITEM_CHANGE_OBJECT,
+          netID: -2,
+          targetNetID: -1,
+          itemID: gem.uid,
+        }).parse()!,
+      );
+    }
+    if (discarded.length > 0) {
+      const discardedSet = new Set(discarded);
+      this.data.dropped.items = this.data.dropped.items.filter((item) => !discardedSet.has(item));
+    }
+
+    for (const denomination of missing) {
+      const x = tileLeft + 8 + this.giveOrTake(0, 12);
+      const y = tileTop + 8 + this.giveOrTake(0, 8);
+      this.data.dropped.items.push({
+        id: ITEM_ID.GEMS,
+        amount: denomination,
+        x,
+        y,
+        uid: ++this.data.dropped.uid,
+        block: { x: tileX, y: tileY },
+      });
+
+      const tank = GameUpdatePacket.create({
+        type: TANK_PACKET_TYPE.ITEM_CHANGE_OBJECT,
+        netID: -1,
+        targetNetID,
+        itemID: ITEM_ID.GEMS,
+        posX: x,
+        posY: y,
+      });
+      const buffer = tank.parse()!;
+      buffer.writeFloatLE(denomination, 20);
+      this.broadcast(buffer);
+    }
+
+    this.markDirty();
+  }
+
+  /**
    * Removes a dropped item from the world and notifies clients to despawn it.
    */
   public removeDrop(uid: number, picker?: Player): boolean {
@@ -647,11 +747,37 @@ export class World {
   }
 
   /**
+   * Random offset in [offset - range, offset + range - 1], used for drop
+   * placement (official `GiveOrTake`).
+   */
+  public giveOrTake(offset: number, range: number): number {
+    return range === 0 ? offset : Math.floor(Math.random() * (2 * range)) - range + offset;
+  }
+
+  /**
+   * Number of dropped objects whose centers lie inside a tile, used for
+   * drop limits.
+   */
+  public countDropsInTile(x: number, y: number): number {
+    const minX = x * 32;
+    const minY = y * 32;
+    let count = 0;
+    for (const item of this.data.dropped.items) {
+      const centerX = item.x + 8;
+      const centerY = item.y + 8;
+      if (centerX >= minX && centerX < minX + 32 && centerY >= minY && centerY < minY + 32) count++;
+    }
+    return count;
+  }
+
+  /**
    * Gives a dropped item to a player.
    */
   public collect(player: Player, uid: number): void {
     const droppedItem = this.data.dropped.items.find((item) => item.uid === uid);
     if (!droppedItem) return;
+    // dropped items on a solid tile (including a closed chest) cannot be picked up
+    if (this.isSolid(droppedItem.block.x, droppedItem.block.y)) return;
 
     const itemMeta = getItem(droppedItem.id);
     if ((itemMeta?.id ?? 0) <= 1) return;

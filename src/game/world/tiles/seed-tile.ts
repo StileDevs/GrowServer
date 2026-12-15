@@ -73,6 +73,7 @@ export class SeedTile extends Tile {
     player.removeItemInven(splicerSeedId, 1);
     player.sendTextBubble(`${currentSeedMeta.name} and ${item.name} have been spliced to make an \`o${resultSeedMeta.name} Tree\`0!`);
     this.world.playPositioned("audio/success.wav", player.netID);
+    void import("../../achievements").then(({ achievementManager }) => achievementManager.record(player, "splice"));
     return true;
   }
 
@@ -107,6 +108,7 @@ export class SeedTile extends Tile {
       const xp = this.harvestXp(seedMeta.rarity ?? 0, tree.fruitCount);
       player.addXp(xp);
       addRoleXp(player, "farmer", xp);
+      void import("../../achievements").then(({ achievementManager }) => achievementManager.record(player, "harvest"));
       return true;
     }
 

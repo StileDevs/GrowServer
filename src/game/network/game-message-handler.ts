@@ -15,6 +15,11 @@ import "./item-dialogs";
 import { handleChatInput } from "./chat-handler";
 import { openStore, handleStoreBuy } from "./store-handler";
 import { selfProfileDialog, otherProfileDialog } from "./profile-dialogs";
+import { socialManager, showFriendMenu } from "../social";
+import "../moderation/moderation-dialogs";
+import { playerReportDialog } from "../moderation";
+import { getSocialConfig } from "../../configs/server-config";
+import { handleTradeAccept, handleTradeAdd, handleTradeCancel, handleTradeLock, handleTradeRemove, handleTradeStarted } from "./trade-handler";
 
 function Quit(player: Player): void {
   player.disconnect();
@@ -54,6 +59,19 @@ function EnterGame(player: Player): void {
   player.variants.sendPingRequest();
   player.variants.sendOnSetFeatureEnableFlags();
   player.addStateStatus(PlayerStateFlags.IN_GAME);
+  player.refreshModerationState();
+  void socialManager.ensureLoaded(player);
+}
+
+async function Friends(player: Player): Promise<void> {
+  if (!getSocialConfig().enable_friends) {
+    player.variants.sendOnConsoleMessage(
+      "`6>> `4Oops:`` Friend stuff is disabled for performance/benchmarking reasons, will be back on soon.``",
+    );
+    return;
+  }
+  if (!player.world) return;
+  await showFriendMenu(player, false);
 }
 
 async function JoinRequest(player: Player, action: TextParser): Promise<void> {
@@ -297,11 +315,17 @@ export const GameMessageMap: Record<string, (player: Player, action: TextParser)
   killstore: Ignore,
   set_skin: SetSkin,
   setSkin: SetSkin,
+  trade_started: handleTradeStarted,
+  mod_trade: handleTradeAdd,
+  rem_trade: handleTradeRemove,
+  trade_lock: handleTradeLock,
+  trade_accept: handleTradeAccept,
+  trade_cancel: handleTradeCancel,
   on_use_door_tutorial: TutorialDoor,
   validate_world: Ignore,
   log: Ignore,
   growid: Ignore,
-  friends: Ignore,
+  friends: Friends,
   getDRAnimations: Ignore,
   dialog_action: Ignore,
 };

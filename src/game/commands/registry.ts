@@ -13,6 +13,8 @@ export interface ChatCommand {
   role?: PLAYER_ROLE;
   /** Seconds between two uses by the same player. */
   cooldown?: number;
+  /** Skip the automatic slash-command echo when the command logs its own lines. */
+  hideEcho?: boolean;
   execute(player: Player, args: string[], raw: string): Promise<void> | void;
 }
 
@@ -72,6 +74,7 @@ export async function executeCommand(player: Player, input: string): Promise<voi
   }
   cooldowns.set(cooldownKey, now + (command.cooldown ?? 1) * 1000);
 
+  if (!command.hideEcho) player.variants.sendOnConsoleMessage(`\`6/${normalized}`);
   await command.execute(player, args, normalized);
 }
 
